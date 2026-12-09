@@ -34,8 +34,12 @@ def list_models() -> JSONResponse:
     )
 
 
+MAX_UPLOAD_BYTES = 25 * 1024 * 1024
+
 @app.post("/api/models/select")
 async def select_model(payload: dict) -> JSONResponse:
+    if os.environ.get("ALLOW_MODEL_SWITCH", "").strip() != "1":
+        raise HTTPException(status_code=403, detail="Model switching disabled")
     model_id = (payload or {}).get("model_id", "")
     try:
         selected = transcriber.select_model(model_id)
@@ -52,7 +56,13 @@ async def transcribe(
     timestamps: bool = Form(False),
     is_live_chunk: bool = Form(False),
 ) -> JSONResponse:
-    data = await file.read()
+    chunks, total = [], 0
+    while chunk := await file.read(1024 * 1024):
+        total += len(chunk)
+        if total > MAX_UPLOAD_BYTES:
+            raise HTTPException(status_code=413, detail="File exceeds 25 MB limit")
+        chunks.append(chunk)
+    data = b"".join(chunks)
     if not data:
         raise HTTPException(status_code=400, detail="empty audio payload")
     try:
