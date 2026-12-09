@@ -11,6 +11,8 @@ transcriber is used so tests can run without downloading model weights.
 
 from __future__ import annotations
 
+import subprocess
+
 import hashlib
 import io
 import os
@@ -127,9 +129,24 @@ def decode_audio_bytes(data: bytes) -> "tuple[np.ndarray, int]":
         raise ValueError("empty audio payload")
     try:
         audio, sr = sf.read(io.BytesIO(data), dtype="float32")
-    except Exception as exc:
-        raise ValueError(f"could not decode audio: {exc}") from exc
-    return np.asarray(audio, dtype=np.float32), int(sr)
+        return np.asarray(audio, dtype=np.float32), int(sr)
+    except Exception:
+        proc = subprocess.run(
+            [
+                "ffmpeg", "-hide_banner", "-loglevel", "error",
+                "-i", "pipe:0",
+                "-f", "f32le", "-acodec", "pcm_f32le",
+                "-ac", "1", "-ar", str(TARGET_SAMPLE_RATE),
+                "pipe:1",
+            ],
+            input=data,
+            capture_output=True,
+            check=False,
+        )
+        if proc.returncode != 0 or not proc.stdout:
+            err = proc.stderr.decode(errors="ignore").strip()
+            raise ValueError(f"could not decode audio: {err or 'invalid stream'}")
+        return np.frombuffer(proc.stdout, dtype=np.float32), TARGET_SAMPLE_RATE
 
 
 class BaseTranscriber:
