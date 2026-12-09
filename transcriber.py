@@ -260,7 +260,7 @@ class RealTranscriber(BaseTranscriber):
             return_tensors="pt",
         )
         inputs = {
-            k: v.to(self._device, dtype=model.dtype) if torch.is_floating_point(v) else v.to(self._device)
+            k: (v.to(self._device, dtype=model.dtype) if torch.is_floating_point(v) else v.to(self._device)) if isinstance(v, torch.Tensor) else v
             for k, v in inputs.items()
         }
         with torch.inference_mode():
