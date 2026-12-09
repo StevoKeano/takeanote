@@ -90,76 +90,75 @@ button:hover { border-color: var(--accent); }
 .tour-highlight {
   position: relative;
   z-index: 1001;
-  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.85), 0 0 18px rgba(59, 130, 246, 0.45) !important;
+  box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.9), 0 0 22px rgba(59, 130, 246, 0.55) !important;
   transition: box-shadow 0.25s ease;
 }
 
 .tour-bubble {
   position: fixed;
   z-index: 1002;
-  width: min(310px, calc(100vw - 24px));
-  background: #1e293b;
+  width: min(340px, calc(100vw - 24px));
+  background: #0f172a;
   color: #f8fafc;
-  border: 1px solid #3b82f6;
-  border-radius: 12px;
-  padding: 14px 16px;
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
-  font-size: 14px;
-  line-height: 1.45;
+  border: 2px solid #3b82f6;
+  border-radius: 14px;
+  padding: 16px 18px;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
+  font-size: 16px;
+  line-height: 1.5;
   animation: tourFadeIn 0.2s ease-out;
 }
 
 .tour-bubble::before {
   content: "";
   position: absolute;
-  top: -7px;
+  top: -8px;
   left: var(--arrow-left, 28px);
-  width: 12px;
-  height: 12px;
-  background: #1e293b;
-  border-left: 1px solid #3b82f6;
-  border-top: 1px solid #3b82f6;
+  width: 14px;
+  height: 14px;
+  background: #0f172a;
+  border-left: 2px solid #3b82f6;
+  border-top: 2px solid #3b82f6;
   transform: rotate(45deg);
 }
 
 .tour-bubble.above::before {
   top: auto;
-  bottom: -7px;
+  bottom: -8px;
   border-left: none;
   border-top: none;
-  border-right: 1px solid #3b82f6;
-  border-bottom: 1px solid #3b82f6;
+  border-right: 2px solid #3b82f6;
+  border-bottom: 2px solid #3b82f6;
 }
 
 .tour-bubble-title {
   font-weight: 700;
-  font-size: 15px;
-  margin-bottom: 6px;
+  font-size: 17px;
+  margin-bottom: 8px;
   color: #93c5fd;
 }
 
 .tour-bubble ol {
-  margin: 0 0 12px 18px;
+  margin: 0 0 14px 20px;
   padding: 0;
 }
 
 .tour-bubble li {
-  margin-bottom: 4px;
+  margin-bottom: 6px;
 }
 
 .tour-bubble-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
 }
 
 .tour-bubble-btn {
   background: #2563eb;
   color: #ffffff;
   border: none;
-  border-radius: 7px;
-  padding: 6px 14px;
-  font-size: 13px;
+  border-radius: 8px;
+  padding: 8px 16px;
+  font-size: 15px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -170,17 +169,17 @@ button:hover { border-color: var(--accent); }
 
 .tour-replay-btn {
   position: fixed;
-  right: 14px;
-  bottom: 14px;
+  right: 16px;
+  bottom: 16px;
   z-index: 999;
-  width: 32px;
-  height: 32px;
   border-radius: 999px;
-  border: 1px solid rgba(148, 163, 184, 0.4);
-  background: rgba(30, 41, 59, 0.9);
-  color: #e2e8f0;
-  font-weight: 700;
+  border: 1px solid #3b82f6;
+  background: #1e293b;
+  color: #f8fafc;
+  padding: 8px 14px;
+  font-weight: 600;
   font-size: 14px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
   cursor: pointer;
 }
 

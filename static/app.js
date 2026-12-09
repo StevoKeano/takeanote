@@ -301,7 +301,7 @@
 
 // --- Newbie Quick-Tour Bubble ---
 (function initQuickTour() {
-  const STORAGE_KEY = "cohere_transcribe_tour_v1";
+  const STORAGE_KEY = "cohere_transcribe_tour_v2";
 
   function findRecordBtn() {
     return (
@@ -346,7 +346,7 @@
       bubble.classList.add("above");
     }
 
-    const arrowLeft = Math.max(16, Math.min(bw - 24, rect.left + rect.width / 2 - left - 6));
+    const arrowLeft = Math.max(16, Math.min(bw - 26, rect.left + rect.width / 2 - left - 7));
     bubble.style.setProperty("--arrow-left", `${arrowLeft}px`);
     bubble.style.left = `${left}px`;
     bubble.style.top = `${top}px`;
@@ -371,12 +371,12 @@
     bubble.setAttribute("role", "dialog");
     bubble.setAttribute("aria-label", "Quick recording guide");
     bubble.innerHTML = `
-      <div class="tour-bubble-title">Quick Start</div>
+      <div class="tour-bubble-title">How to Dictate</div>
       <ol>
-        <li>Tap <strong>Record mic</strong></li>
-        <li>Allow microphone access if prompted</li>
-        <li>Dictate your text</li>
-        <li>Tap <strong>Stop</strong> when finished</li>
+        <li>Click <strong>Record mic</strong> above</li>
+        <li>Click <strong>Allow</strong> when asked for mic access</li>
+        <li>Speak naturally</li>
+        <li>Click <strong>Stop</strong> when done</li>
       </ol>
       <div class="tour-bubble-actions">
         <button type="button" class="tour-bubble-btn" id="tourGotItBtn">Got it</button>
@@ -405,14 +405,19 @@
     btn.id = "tourReplayBtn";
     btn.type = "button";
     btn.className = "tour-replay-btn";
-    btn.title = "Show quick start tip";
-    btn.textContent = "?";
+    btn.textContent = "? Quick Start";
     btn.addEventListener("click", () => showTour(true));
     document.body.appendChild(btn);
   }
 
-  window.addEventListener("DOMContentLoaded", () => {
+  function boot() {
     addReplayButton();
-    setTimeout(() => showTour(false), 350);
-  });
+    setTimeout(() => showTour(false), 250);
+  }
+
+  if (document.readyState === "loading") {
+    window.addEventListener("DOMContentLoaded", boot);
+  } else {
+    boot();
+  }
 })();
