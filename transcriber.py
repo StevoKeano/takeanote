@@ -209,29 +209,34 @@ class MockTranscriber(BaseTranscriber):
 
 
 class RealTranscriber(BaseTranscriber):
-    """Real inference via a transformers pipeline, with device auto-selection."""
+    """Real inference via AutoProcessor + AutoModelForSpeechSeq2Seq."""
 
     _pipeline_lock = threading.Lock()
 
     def __init__(self, model_id: str):
         super().__init__(model_id)
-        self._pipeline = None
+        self._processor = None
+        self._model = None
+        self._device = None
+        self._dtype = None
 
-    def _get_pipeline(self):  # pragma: no cover - requires model weights
+    def _get_model_and_processor(self):  # pragma: no cover - requires model weights
         with self._pipeline_lock:
-            if self._pipeline is None:
-                from transformers import pipeline as hf_pipeline
+            if self._model is None or self._processor is None:
+                from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
 
                 spec = MODEL_SPECS[self.model_id]
                 device = resolve_device()
                 dtype = resolve_dtype(device)
-                self._pipeline = hf_pipeline(
-                    "automatic-speech-recognition",
-                    model=spec["repo"],
-                    device=0 if device == "cuda" else -1,
-                    dtype=dtype,
-                )
-            return self._pipeline
+                self._processor = AutoProcessor.from_pretrained(spec["repo"])
+                self._model = AutoModelForSpeechSeq2Seq.from_pretrained(
+                    spec["repo"],
+                    torch_dtype=dtype,
+                ).to(device)
+                self._model.eval()
+                self._device = device
+                self._dtype = dtype
+            return self._processor, self._model
 
     def transcribe(
         self,
@@ -240,21 +245,36 @@ class RealTranscriber(BaseTranscriber):
         timestamps: bool = False,
         is_live_chunk: bool = False,
     ) -> Dict:  # pragma: no cover - requires model weights
+        import torch
+
         start = time.perf_counter()
-        pipe = self._get_pipeline()
-        result = pipe(
-            audio.astype(np.float32),
-            generate_kwargs={"language": language} if language else None,
-            return_timestamps=timestamps,
+        processor, model = self._get_model_and_processor()
+        lang = (language or "en").strip().lower()
+        if lang in ("", "auto"):
+            lang = "en"
+
+        inputs = processor.apply_transcription_request(
+            audio=audio.astype(np.float32),
+            sampling_rate=TARGET_SAMPLE_RATE,
+            language=lang,
+            return_tensors="pt",
         )
+        inputs = {
+            k: v.to(self._device, dtype=self._dtype) if torch.is_floating_point(v) else v.to(self._device)
+            for k, v in inputs.items()
+        }
+        with torch.inference_mode():
+            generated_ids = model.generate(**inputs, max_new_tokens=512)
+
+        text = processor.batch_decode(generated_ids, skip_special_tokens=True)[0].strip()
         elapsed_ms = (time.perf_counter() - start) * 1000.0
         return {
-            "text": result.get("text", ""),
-            "chunks": result.get("chunks", []),
+            "text": text,
+            "chunks": [],
             "model_id": self.model_id,
             "duration_sec": round(len(audio) / TARGET_SAMPLE_RATE, 3),
             "inference_ms": round(elapsed_ms, 2),
-            "language": language or "auto",
+            "language": lang,
             "is_live_chunk": bool(is_live_chunk),
         }
 
