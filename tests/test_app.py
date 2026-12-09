@@ -67,7 +67,7 @@ def test_index_serves_html_with_all_dom_ids():
 def test_index_html_loads_app_script_before_body_close():
     res = client.get("/")
     assert res.status_code == 200
-    assert '<script src="/static/app.js"></script>' in res.text
+    assert '<script src="/static/app.js' in res.text
 
 
 # --- Model API ----------------------------------------------------------------

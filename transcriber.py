@@ -44,7 +44,9 @@ MODEL_SPECS: Dict[str, Dict] = {
 
 DEFAULT_MODEL_ID = "cohere-transcribe-2.0-nano"
 
+MAX_AUDIO_SECONDS = 600
 _lock = threading.Lock()
+_gpu_lock = threading.Lock()
 _transcribers: Dict[str, "BaseTranscriber"] = {}
 _selected_model_id: Optional[str] = None
 
@@ -133,8 +135,10 @@ def decode_audio_bytes(data: bytes) -> "tuple[np.ndarray, int]":
     except Exception:
         proc = subprocess.run(
             [
-                "ffmpeg", "-hide_banner", "-loglevel", "error",
+                "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
+                "-protocol_whitelist", "pipe,fd",
                 "-i", "pipe:0",
+                "-vn", "-sn", "-dn",
                 "-f", "f32le", "-acodec", "pcm_f32le",
                 "-ac", "1", "-ar", str(TARGET_SAMPLE_RATE),
                 "pipe:1",
@@ -263,7 +267,9 @@ class RealTranscriber(BaseTranscriber):
             k: (v.to(self._device, dtype=model.dtype) if torch.is_floating_point(v) else v.to(self._device)) if isinstance(v, torch.Tensor) else v
             for k, v in inputs.items()
         }
-        with torch.inference_mode():
+        if len(audio) > TARGET_SAMPLE_RATE * MAX_AUDIO_SECONDS:
+            raise ValueError("Audio exceeds 10-minute maximum")
+        with _gpu_lock, torch.inference_mode():
             generated_ids = model.generate(**inputs, max_new_tokens=512)
 
         text = processor.batch_decode(generated_ids, skip_special_tokens=True)[0].strip()
