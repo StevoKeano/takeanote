@@ -1,0 +1,24 @@
+{
+  "mandates": [
+    {
+      "id": "M1",
+      "text": "Create `transcriber.py` implementing lazy-loaded, thread-safe inference for `CohereLabs/cohere-transcribe-2.0-nano` (default, ~933 MB) and `CohereLabs/cohere-transcribe-2.0` (~4.32 GB), auto-selecting `cuda` (`float16`/`bfloat16`) or `cpu` (`float32`), normalizing uploaded audio (WAV, MP3, OGG, FLAC, WebM/Opus) to 16 kHz mono float32 PCM, and supporting a deterministic `TRANSCRIBE_MOCK=1` mode for offline testing without downloading weights.",
+      "required": true
+    },
+    {
+      "id": "M2",
+      "text": "Create `server.py` (FastAPI + Uvicorn) serving `static/index.html` at `GET /`, model status/selection at `GET /api/models` and `POST /api/models/select`, and multipart audio transcription at `POST /api/transcribe` (accepting `file`, `model_id`, `language`, `timestamps`, and `is_live_chunk`, returning `text`, `chunks`, `model_id`, `duration_sec`, and `inference_ms`).",
+      "required": true
+    },
+    {
+      "id": "M3",
+      "text": "Create `static/index.html`, `static/styles.css`, and `static/app.js` (with `<script src=\"/static/app.js\"></script>` placed right before `</body>`) implementing file upload (`#uploadBtn`), microphone recording (`#recordBtn`), rolling-window live transcription (`#liveToggle`) that posts growing utterance buffers every ~1.5-2.0s while skipping overlapping in-flight requests and distinguishing committed vs. hypothesis text, plus `#modelSelect`, `#languageSelect`, `#timestampsToggle`, `#clearBtn`, `#copyBtn`, `#statusBadge`, and `#transcriptOutput`.",
+      "required": true
+    },
+    {
+      "id": "M4",
+      "text": "Create `requirements.txt`, `README.md`, `pytest.ini`, and `tests/test_app.py` with at least 10 real pytest tests (no `skip`, `xfail`, or `assert True`) verifying `GET /` DOM IDs, `/api/models`, `/api/models/select`, `/api/transcribe` with a generated 16 kHz WAV payload under `TRANSCRIBE_MOCK=1`, and 16 kHz mono resampling logic.",
+      "required": true
+    }
+  ]
+}

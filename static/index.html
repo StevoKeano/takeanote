@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cohere Transcribe UI</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <main class="app">
+    <header class="header">
+      <h1>Cohere Transcribe UI</h1>
+      <span id="statusBadge" class="badge badge-idle">idle</span>
+    </header>
+
+    <section class="controls">
+      <label class="control">
+        <span>Model</span>
+        <select id="modelSelect"></select>
+      </label>
+      <label class="control">
+        <span>Language</span>
+        <select id="languageSelect">
+          <option value="auto" selected>Auto-detect</option>
+          <option value="en">English</option>
+          <option value="fr">French</option>
+          <option value="de">German</option>
+          <option value="es">Spanish</option>
+          <option value="pt">Portuguese</option>
+          <option value="it">Italian</option>
+          <option value="nl">Dutch</option>
+          <option value="zh">Chinese</option>
+          <option value="ja">Japanese</option>
+        </select>
+      </label>
+      <label class="control control-check">
+        <input type="checkbox" id="timestampsToggle">
+        <span>Timestamps</span>
+      </label>
+      <div class="button-row">
+        <button id="uploadBtn" type="button">Upload audio</button>
+        <button id="recordBtn" type="button">Record mic</button>
+        <button id="liveToggle" type="button">Live: off</button>
+        <button id="clearBtn" type="button">Clear</button>
+        <button id="copyBtn" type="button">Copy</button>
+      </div>
+      <input type="file" id="fileInput" accept=".wav,.mp3,.ogg,.flac,.webm,audio/*" hidden>
+    </section>
+
+    <section class="transcript-panel">
+      <h2>Transcript</h2>
+      <pre id="transcriptOutput" class="transcript" aria-live="polite"></pre>
+    </section>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>

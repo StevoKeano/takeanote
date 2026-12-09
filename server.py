@@ -1,0 +1,79 @@
+"""FastAPI server for the Cohere Transcribe UI."""
+
+from __future__ import annotations
+
+import os
+
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+import transcriber
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+STATIC_DIR = os.path.join(BASE_DIR, "static")
+
+app = FastAPI(title="Cohere Transcribe UI", version="1.0.0")
+
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+
+@app.get("/")
+def index() -> FileResponse:
+    return FileResponse(os.path.join(STATIC_DIR, "index.html"))
+
+
+@app.get("/api/models")
+def list_models() -> JSONResponse:
+    return JSONResponse(
+        {
+            "models": transcriber.available_models(),
+            "default_model_id": transcriber.get_selected_model_id(),
+            "mock": transcriber.mock_enabled(),
+        }
+    )
+
+
+@app.post("/api/models/select")
+async def select_model(payload: dict) -> JSONResponse:
+    model_id = (payload or {}).get("model_id", "")
+    try:
+        selected = transcriber.select_model(model_id)
+    except KeyError:
+        raise HTTPException(status_code=400, detail=f"Unknown model id: {model_id!r}")
+    return JSONResponse({"selected_model_id": selected})
+
+
+@app.post("/api/transcribe")
+async def transcribe(
+    file: UploadFile = File(...),
+    model_id: str = Form(""),
+    language: str = Form(""),
+    timestamps: bool = Form(False),
+    is_live_chunk: bool = Form(False),
+) -> JSONResponse:
+    data = await file.read()
+    if not data:
+        raise HTTPException(status_code=400, detail="empty audio payload")
+    try:
+        audio, sample_rate = transcriber.decode_audio_bytes(data)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    try:
+        result = transcriber.transcribe_audio(
+            audio,
+            model_id=model_id or None,
+            language=language or None,
+            timestamps=timestamps,
+            is_live_chunk=is_live_chunk,
+            sample_rate=sample_rate,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return JSONResponse(result)
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(app, host="127.0.0.1", port=8000)
