@@ -298,3 +298,121 @@
     init();
   }
 })();
+
+// --- Newbie Quick-Tour Bubble ---
+(function initQuickTour() {
+  const STORAGE_KEY = "cohere_transcribe_tour_v1";
+
+  function findRecordBtn() {
+    return (
+      document.getElementById("recordBtn") ||
+      document.getElementById("record-btn") ||
+      Array.from(document.querySelectorAll("button")).find((b) =>
+        /record\s*mic/i.test(b.textContent || "")
+      )
+    );
+  }
+
+  function removeBubble() {
+    const existing = document.getElementById("quickTourBubble");
+    if (existing) existing.remove();
+    const btn = findRecordBtn();
+    if (btn) btn.classList.remove("tour-highlight");
+  }
+
+  function dismissTour() {
+    try {
+      localStorage.setItem(STORAGE_KEY, "1");
+    } catch (_) {}
+    removeBubble();
+  }
+
+  function positionBubble(bubble, target) {
+    const rect = target.getBoundingClientRect();
+    const bw = bubble.offsetWidth;
+    const bh = bubble.offsetHeight;
+    const pad = 12;
+
+    let left = rect.left + rect.width / 2 - bw / 2;
+    left = Math.max(pad, Math.min(window.innerWidth - bw - pad, left));
+
+    const spaceBelow = window.innerHeight - rect.bottom;
+    let top;
+    if (spaceBelow >= bh + 16) {
+      top = rect.bottom + 12;
+      bubble.classList.remove("above");
+    } else {
+      top = Math.max(pad, rect.top - bh - 12);
+      bubble.classList.add("above");
+    }
+
+    const arrowLeft = Math.max(16, Math.min(bw - 24, rect.left + rect.width / 2 - left - 6));
+    bubble.style.setProperty("--arrow-left", `${arrowLeft}px`);
+    bubble.style.left = `${left}px`;
+    bubble.style.top = `${top}px`;
+  }
+
+  function showTour(force) {
+    if (!force) {
+      try {
+        if (localStorage.getItem(STORAGE_KEY) === "1") return;
+      } catch (_) {}
+    }
+
+    const target = findRecordBtn();
+    if (!target) return;
+
+    removeBubble();
+    target.classList.add("tour-highlight");
+
+    const bubble = document.createElement("div");
+    bubble.id = "quickTourBubble";
+    bubble.className = "tour-bubble";
+    bubble.setAttribute("role", "dialog");
+    bubble.setAttribute("aria-label", "Quick recording guide");
+    bubble.innerHTML = `
+      <div class="tour-bubble-title">Quick Start</div>
+      <ol>
+        <li>Tap <strong>Record mic</strong></li>
+        <li>Allow microphone access if prompted</li>
+        <li>Dictate your text</li>
+        <li>Tap <strong>Stop</strong> when finished</li>
+      </ol>
+      <div class="tour-bubble-actions">
+        <button type="button" class="tour-bubble-btn" id="tourGotItBtn">Got it</button>
+      </div>
+    `;
+
+    document.body.appendChild(bubble);
+    positionBubble(bubble, target);
+
+    const onResize = () => {
+      if (document.getElementById("quickTourBubble")) {
+        positionBubble(bubble, target);
+      } else {
+        window.removeEventListener("resize", onResize);
+      }
+    };
+    window.addEventListener("resize", onResize);
+
+    document.getElementById("tourGotItBtn").addEventListener("click", dismissTour);
+    target.addEventListener("click", dismissTour, { once: true });
+  }
+
+  function addReplayButton() {
+    if (document.getElementById("tourReplayBtn")) return;
+    const btn = document.createElement("button");
+    btn.id = "tourReplayBtn";
+    btn.type = "button";
+    btn.className = "tour-replay-btn";
+    btn.title = "Show quick start tip";
+    btn.textContent = "?";
+    btn.addEventListener("click", () => showTour(true));
+    document.body.appendChild(btn);
+  }
+
+  window.addEventListener("DOMContentLoaded", () => {
+    addReplayButton();
+    setTimeout(() => showTour(false), 350);
+  });
+})();

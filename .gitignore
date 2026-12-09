@@ -3,3 +3,7 @@ __pycache__/
 *.pyc
 .orchestrator/
 *.bak*
+
+.venv/
+__pycache__/
+*.pyc

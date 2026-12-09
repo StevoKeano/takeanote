@@ -85,3 +85,106 @@ button:hover { border-color: var(--accent); }
 }
 
 .transcript .hypothesis { color: var(--muted); font-style: italic; }
+
+/* --- Newbie Quick-Tour Bubble --- */
+.tour-highlight {
+  position: relative;
+  z-index: 1001;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.85), 0 0 18px rgba(59, 130, 246, 0.45) !important;
+  transition: box-shadow 0.25s ease;
+}
+
+.tour-bubble {
+  position: fixed;
+  z-index: 1002;
+  width: min(310px, calc(100vw - 24px));
+  background: #1e293b;
+  color: #f8fafc;
+  border: 1px solid #3b82f6;
+  border-radius: 12px;
+  padding: 14px 16px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  font-size: 14px;
+  line-height: 1.45;
+  animation: tourFadeIn 0.2s ease-out;
+}
+
+.tour-bubble::before {
+  content: "";
+  position: absolute;
+  top: -7px;
+  left: var(--arrow-left, 28px);
+  width: 12px;
+  height: 12px;
+  background: #1e293b;
+  border-left: 1px solid #3b82f6;
+  border-top: 1px solid #3b82f6;
+  transform: rotate(45deg);
+}
+
+.tour-bubble.above::before {
+  top: auto;
+  bottom: -7px;
+  border-left: none;
+  border-top: none;
+  border-right: 1px solid #3b82f6;
+  border-bottom: 1px solid #3b82f6;
+}
+
+.tour-bubble-title {
+  font-weight: 700;
+  font-size: 15px;
+  margin-bottom: 6px;
+  color: #93c5fd;
+}
+
+.tour-bubble ol {
+  margin: 0 0 12px 18px;
+  padding: 0;
+}
+
+.tour-bubble li {
+  margin-bottom: 4px;
+}
+
+.tour-bubble-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.tour-bubble-btn {
+  background: #2563eb;
+  color: #ffffff;
+  border: none;
+  border-radius: 7px;
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tour-bubble-btn:hover {
+  background: #1d4ed8;
+}
+
+.tour-replay-btn {
+  position: fixed;
+  right: 14px;
+  bottom: 14px;
+  z-index: 999;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  background: rgba(30, 41, 59, 0.9);
+  color: #e2e8f0;
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+@keyframes tourFadeIn {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
