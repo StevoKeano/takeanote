@@ -301,7 +301,8 @@
 
 // --- Newbie Quick-Tour Bubble ---
 (function initQuickTour() {
-  const STORAGE_KEY = "cohere_transcribe_tour_v2";
+  const STORAGE_KEY = "cohere_transcribe_tour_v3";
+  let currentStep = 0;
 
   function findRecordBtn() {
     return (
@@ -313,11 +314,26 @@
     );
   }
 
+  function findLiveBtn() {
+    return (
+      document.getElementById("liveBtn") ||
+      document.getElementById("live-btn") ||
+      Array.from(document.querySelectorAll("button, label")).find((el) =>
+        /\blive\b/i.test(el.textContent || "")
+      )
+    );
+  }
+
+  function clearHighlight() {
+    document.querySelectorAll(".tour-highlight").forEach((el) => {
+      el.classList.remove("tour-highlight");
+    });
+  }
+
   function removeBubble() {
     const existing = document.getElementById("quickTourBubble");
     if (existing) existing.remove();
-    const btn = findRecordBtn();
-    if (btn) btn.classList.remove("tour-highlight");
+    clearHighlight();
   }
 
   function dismissTour() {
@@ -352,51 +368,85 @@
     bubble.style.top = `${top}px`;
   }
 
-  function showTour(force) {
-    if (!force) {
-      try {
-        if (localStorage.getItem(STORAGE_KEY) === "1") return;
-      } catch (_) {}
+  function renderStep(stepIndex) {
+    const steps = [
+      {
+        target: findRecordBtn(),
+        title: "Step 1 of 2: Standard Dictation",
+        body: `
+          <ol>
+            <li>Click <strong>Record mic</strong> above</li>
+            <li>Click <strong>Allow</strong> if asked for mic access</li>
+            <li>Speak naturally, then click <strong>Stop</strong></li>
+          </ol>
+        `,
+        nextLabel: "Next: Live Mode →",
+      },
+      {
+        target: findLiveBtn(),
+        title: "Step 2 of 2: Live Transcription",
+        body: `
+          <p style="margin:0 0 12px 0;">
+            Turn <strong>Live</strong> on before recording to see your words appear continuously as you speak instead of waiting until you press Stop.
+          </p>
+        `,
+        nextLabel: "Got it",
+      },
+    ].filter((s) => s.target);
+
+    if (!steps.length || stepIndex >= steps.length) {
+      dismissTour();
+      return;
     }
 
-    const target = findRecordBtn();
-    if (!target) return;
-
+    currentStep = stepIndex;
+    const step = steps[currentStep];
     removeBubble();
-    target.classList.add("tour-highlight");
+    step.target.classList.add("tour-highlight");
 
     const bubble = document.createElement("div");
     bubble.id = "quickTourBubble";
     bubble.className = "tour-bubble";
     bubble.setAttribute("role", "dialog");
-    bubble.setAttribute("aria-label", "Quick recording guide");
+    bubble.setAttribute("aria-label", step.title);
     bubble.innerHTML = `
-      <div class="tour-bubble-title">How to Dictate</div>
-      <ol>
-        <li>Click <strong>Record mic</strong> above</li>
-        <li>Click <strong>Allow</strong> when asked for mic access</li>
-        <li>Speak naturally</li>
-        <li>Click <strong>Stop</strong> when done</li>
-      </ol>
-      <div class="tour-bubble-actions">
-        <button type="button" class="tour-bubble-btn" id="tourGotItBtn">Got it</button>
+      <div class="tour-bubble-title">${step.title}</div>
+      ${step.body}
+      <div class="tour-bubble-actions" style="justify-content: space-between; align-items: center;">
+        <button type="button" id="tourSkipBtn" style="background:transparent;border:none;color:#94a3b8;font-size:13px;cursor:pointer;padding:4px;">Skip</button>
+        <button type="button" class="tour-bubble-btn" id="tourNextBtn">${step.nextLabel}</button>
       </div>
     `;
 
     document.body.appendChild(bubble);
-    positionBubble(bubble, target);
+    positionBubble(bubble, step.target);
 
     const onResize = () => {
       if (document.getElementById("quickTourBubble")) {
-        positionBubble(bubble, target);
+        positionBubble(bubble, step.target);
       } else {
         window.removeEventListener("resize", onResize);
       }
     };
     window.addEventListener("resize", onResize);
 
-    document.getElementById("tourGotItBtn").addEventListener("click", dismissTour);
-    target.addEventListener("click", dismissTour, { once: true });
+    document.getElementById("tourSkipBtn").addEventListener("click", dismissTour);
+    document.getElementById("tourNextBtn").addEventListener("click", () => {
+      if (currentStep + 1 < steps.length) {
+        renderStep(currentStep + 1);
+      } else {
+        dismissTour();
+      }
+    });
+  }
+
+  function showTour(force) {
+    if (!force) {
+      try {
+        if (localStorage.getItem(STORAGE_KEY) === "1") return;
+      } catch (_) {}
+    }
+    renderStep(0);
   }
 
   function addReplayButton() {
