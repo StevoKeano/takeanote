@@ -10,7 +10,7 @@
 <body>
   <main class="app">
     <header class="header">
-      <h1>Cohere Transcribe UI</h1>
+      <h1>Cohere Transcribe UI <small style="font-size:13px;color:#38bdf8;">(ASK AI Test)</small></h1>
       <span id="statusBadge" class="badge badge-idle">idle</span>
     </header>
 
@@ -49,6 +49,7 @@
         <button id="liveToggle" type="button">Live: off</button>
         <button id="clearBtn" type="button">Clear</button>
         <button id="copyBtn" type="button">Copy</button>
+          <button id="askBtn" type="button">✨ Ask AI</button>
       </div>
       <input type="file" id="fileInput" accept=".wav,.mp3,.ogg,.flac,.webm,audio/*" hidden>
     </section>
@@ -58,6 +59,6 @@
       <pre id="transcriptOutput" class="transcript" aria-live="polite"></pre>
     </section>
   </main>
-  <script src="/static/app.js?v=6"></script>
+  <script src="/static/app.js?v=7"></script>
 </body>
 </html>
