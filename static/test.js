@@ -732,3 +732,268 @@
     }
   };
 })();
+
+// --- ASK AI: Immediate "ASK AI NOW" + 2.5s Pause "ASK AI" + Button (/test) ---
+(function () {
+  var PAUSE_MS = 2500;
+  var NOW_RE = /\bask\s*,?\s*(?:a\.?\s*i\.?|gemini)\s+now\b[,:.!?\s]*/i;
+  var WAKE_RE = /\bask\s*,?\s*(?:a\.?\s*i\.?|gemini)\b[,:.!?\s]*/i;
+  var pauseTimer = null;
+  var lastSentPrompt = "";
+  var currentAudio = null;
+
+  function hasNowPhrase(rawText) {
+    return Boolean(rawText && NOW_RE.test(rawText));
+  }
+
+  function hasWakePhrase(rawText) {
+    return Boolean(rawText && WAKE_RE.test(rawText));
+  }
+
+  function cleanPrompt(rawText) {
+    if (!rawText) return "";
+    var text = rawText;
+    if (NOW_RE.test(text)) {
+      text = text.replace(NOW_RE, " ");
+    } else if (WAKE_RE.test(text)) {
+      text = text.replace(WAKE_RE, " ");
+    }
+    return text.replace(/\s+/g, " ").trim();
+  }
+
+  function clearPauseTimer() {
+    if (pauseTimer) {
+      clearTimeout(pauseTimer);
+      pauseTimer = null;
+    }
+    setCountdownHint(0);
+  }
+
+  function stopSpeech() {
+    if (currentAudio) {
+      try { currentAudio.pause(); } catch (_) {}
+      currentAudio = null;
+    }
+    if (window.speechSynthesis) {
+      try { window.speechSynthesis.cancel(); } catch (_) {}
+    }
+    var btn = document.getElementById("askSpeakBtn");
+    if (btn) btn.textContent = "🔊 Speak";
+  }
+
+  function speakBrowserFallback(text, btn) {
+    if (!window.speechSynthesis) return;
+    stopSpeech();
+    var clean = text.replace(/[*#_`]/g, "").trim();
+    var utter = new SpeechSynthesisUtterance(clean);
+    utter.rate = 1.02;
+    utter.onstart = function () { if (btn) btn.textContent = "⏹ Stop"; };
+    utter.onend = function () { if (btn) btn.textContent = "🔊 Speak"; };
+    utter.onerror = function () { if (btn) btn.textContent = "🔊 Speak"; };
+    window.speechSynthesis.speak(utter);
+  }
+
+  function speakReply(text) {
+    var btn = document.getElementById("askSpeakBtn");
+    stopSpeech();
+    var clean = text.replace(/[*#_`]/g, "").trim();
+    if (!clean) return;
+
+    fetch("/api/tts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: clean }),
+    })
+      .then(function (res) {
+        if (!res.ok) throw new Error("BlueTTS offline");
+        return res.blob();
+      })
+      .then(function (blob) {
+        var url = URL.createObjectURL(blob);
+        currentAudio = new Audio(url);
+        if (btn) btn.textContent = "⏹ Stop";
+        currentAudio.onended = function () {
+          URL.revokeObjectURL(url);
+          currentAudio = null;
+          if (btn) btn.textContent = "🔊 Speak";
+        };
+        return currentAudio.play();
+      })
+      .catch(function () {
+        speakBrowserFallback(clean, btn);
+      });
+  }
+
+  function copyClipboard(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).catch(function () {});
+    }
+    return Promise.resolve();
+  }
+
+  function setCountdownHint(secondsLeft) {
+    var badge = document.getElementById("askPauseHint");
+    if (!badge) return;
+    if (secondsLeft > 0) {
+      badge.textContent = "Sending in " + secondsLeft.toFixed(1) + "s (or say 'Ask AI now')...";
+    } else {
+      badge.textContent = "";
+    }
+  }
+
+  function sendToGemini(prompt) {
+    if (!prompt || prompt.length < 2) return;
+    clearPauseTimer();
+    lastSentPrompt = prompt;
+    stopSpeech();
+    copyClipboard(prompt);
+
+    var panel = document.getElementById("askAiPanel");
+    if (!panel) {
+      panel = document.createElement("section");
+      panel.id = "askAiPanel";
+      panel.className = "transcript-panel";
+      panel.style.marginTop = "16px";
+      panel.style.borderColor = "#3b82f6";
+      var main = document.querySelector("main.app");
+      if (main) main.appendChild(panel);
+    }
+
+    panel.innerHTML =
+      '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">' +
+      '  <h2 style="margin:0;color:#93c5fd;">✨ Ask Gemini <small id="askSourceTag" style="font-size:12px;color:#94a3b8;"></small></h2>' +
+      '  <div style="display:flex;gap:8px;">' +
+      '    <button type="button" id="askSpeakBtn" disabled>🔊 Speak</button>' +
+      '    <button type="button" id="askOpenGeminiBtn">Open Gemini &amp; Paste ↗</button>' +
+      '    <button type="button" id="askDismissBtn">Close</button>' +
+      '  </div>' +
+      '</div>' +
+      '<div id="askPromptLabel" style="font-size:13px;color:#94a3b8;margin-bottom:8px;"></div>' +
+      '<pre id="askReplyOutput" class="transcript" style="min-height:64px;"></pre>';
+
+    document.getElementById("askPromptLabel").textContent = "Prompt: " + prompt;
+    var replyOut = document.getElementById("askReplyOutput");
+    var speakBtn = document.getElementById("askSpeakBtn");
+    var sourceTag = document.getElementById("askSourceTag");
+    var latestReply = "";
+    replyOut.textContent = "Sending to Gemini...";
+
+    document.getElementById("askDismissBtn").addEventListener("click", function () {
+      stopSpeech();
+      panel.remove();
+    });
+
+    speakBtn.addEventListener("click", function () {
+      if (speakBtn.textContent.indexOf("Stop") !== -1) {
+        stopSpeech();
+      } else if (latestReply) {
+        speakReply(latestReply);
+      }
+    });
+
+    document.getElementById("askOpenGeminiBtn").addEventListener("click", function () {
+      copyClipboard(prompt);
+      window.open("https://gemini.google.com/app", "_blank", "noopener");
+    });
+
+    fetch("/api/ask", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: prompt }),
+    })
+      .then(function (res) {
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        return res.json();
+      })
+      .then(function (data) {
+        if (data && data.configured && data.reply) {
+          latestReply = data.reply;
+          if (sourceTag && data.source) sourceTag.textContent = "(" + data.source + ")";
+          replyOut.textContent = latestReply;
+          speakBtn.disabled = false;
+          speakReply(latestReply);
+        } else {
+          replyOut.textContent =
+            "Prompt copied to clipboard.\nClick 'Open Gemini & Paste ↗' above and press Ctrl+V (or Paste) in Gemini.";
+        }
+      })
+      .catch(function () {
+        replyOut.textContent =
+          "Prompt copied to clipboard.\nClick 'Open Gemini & Paste ↗' above and press Ctrl+V (or Paste) in Gemini.";
+      });
+  }
+
+  function evaluateTranscript() {
+    var out = document.getElementById("transcriptOutput");
+    if (!out) return;
+    var raw = (out.textContent || "").trim();
+    if (!raw) {
+      clearPauseTimer();
+      return;
+    }
+
+    // Immediate button-equivalent dispatch when "ASK AI NOW" appears
+    if (hasNowPhrase(raw)) {
+      var immediatePrompt = cleanPrompt(raw);
+      if (immediatePrompt.length >= 2 && immediatePrompt !== lastSentPrompt) {
+        sendToGemini(immediatePrompt);
+      }
+      return;
+    }
+
+    // Standard "ASK AI" waits for 2.5s pause
+    if (!hasWakePhrase(raw)) {
+      clearPauseTimer();
+      return;
+    }
+
+    var prompt = cleanPrompt(raw);
+    if (!prompt || prompt === lastSentPrompt) return;
+
+    clearPauseTimer();
+    setCountdownHint(PAUSE_MS / 1000);
+    pauseTimer = setTimeout(function () {
+      pauseTimer = null;
+      var latestRaw = (out.textContent || "").trim();
+      if (hasNowPhrase(latestRaw)) {
+        var nowP = cleanPrompt(latestRaw);
+        if (nowP.length >= 2 && nowP !== lastSentPrompt) sendToGemini(nowP);
+        return;
+      }
+      var latestPrompt = cleanPrompt(latestRaw);
+      if (hasWakePhrase(latestRaw) && latestPrompt.length >= 2 && latestPrompt !== lastSentPrompt) {
+        sendToGemini(latestPrompt);
+      } else {
+        setCountdownHint(0);
+      }
+    }, PAUSE_MS);
+  }
+
+  window.__scheduleAskAiPause = evaluateTranscript;
+  window.__askAiNow = function () {
+    var out = document.getElementById("transcriptOutput");
+    if (!out) return;
+    var raw = (out.textContent || "").trim();
+    var prompt = (hasNowPhrase(raw) || hasWakePhrase(raw)) ? cleanPrompt(raw) : raw;
+    if (prompt) {
+      sendToGemini(prompt);
+    }
+  };
+
+  window.addEventListener("DOMContentLoaded", function () {
+    var out = document.getElementById("transcriptOutput");
+    var controls = document.querySelector(".controls");
+    if (controls && !document.getElementById("askPauseHint")) {
+      var hint = document.createElement("span");
+      hint.id = "askPauseHint";
+      hint.style.cssText = "font-size:12px;color:#93c5fd;margin-left:8px;";
+      controls.appendChild(hint);
+    }
+    if (out) {
+      var obs = new MutationObserver(function () {
+        evaluateTranscript();
+      });
+      obs.observe(out, { childList: true, characterData: true, subtree: true });
+    }
+  });
+})();
