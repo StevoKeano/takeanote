@@ -12,12 +12,14 @@
   var els = {};
   var committedText = "";
   var hypothesisText = "";
+  var uiMode = "idle"; // "idle" | "recording" | "live" | "transcribing"
 
   var recorder = null;
   var liveTimer = null;
   var liveChunks = [];
   var liveRequestInFlight = false;
   var micStream = null;
+  var copyResetTimer = null;
 
   function $(id) {
     return document.getElementById(id);
@@ -26,6 +28,52 @@
   function setStatus(kind, label) {
     els.statusBadge.className = "badge badge-" + kind;
     els.statusBadge.textContent = label;
+  }
+
+  function hasTranscriptText() {
+    return Boolean((committedText + hypothesisText).trim());
+  }
+
+  function syncUiState() {
+    var busy = uiMode !== "idle";
+    var isRecording = uiMode === "recording";
+    var isLive = uiMode === "live";
+    var hasText = hasTranscriptText();
+
+    // Update Record mic button appearance & lock state
+    if (isRecording) {
+      els.recordBtn.classList.add("btn-recording-active");
+      els.recordBtn.innerHTML = '<span class="stop-square" aria-hidden="true"></span> Stop recording';
+      els.recordBtn.disabled = false;
+    } else {
+      els.recordBtn.classList.remove("btn-recording-active");
+      els.recordBtn.textContent = "Record mic";
+      els.recordBtn.disabled = busy;
+    }
+
+    // Update Live toggle button appearance & lock state
+    if (isLive) {
+      els.liveToggle.classList.add("btn-recording-active");
+      els.liveToggle.innerHTML = '<span class="stop-square" aria-hidden="true"></span> Stop live';
+      els.liveToggle.disabled = false;
+    } else {
+      els.liveToggle.classList.remove("btn-recording-active");
+      els.liveToggle.textContent = "Live: off";
+      els.liveToggle.disabled = busy;
+    }
+
+    // Disable file upload, config selectors, and Clear while recording/live/transcribing
+    els.uploadBtn.disabled = busy;
+    els.modelSelect.disabled = busy;
+    els.languageSelect.disabled = busy;
+    els.timestampsToggle.disabled = busy;
+    els.clearBtn.disabled = busy || !hasText;
+    els.copyBtn.disabled = !hasText;
+  }
+
+  function setMode(nextMode) {
+    uiMode = nextMode;
+    syncUiState();
   }
 
   function renderTranscript() {
@@ -40,6 +88,7 @@
       span.textContent = committedText ? " " + hypothesisText : hypothesisText;
       out.appendChild(span);
     }
+    syncUiState();
   }
 
   function selectedModelId() {
@@ -77,12 +126,14 @@
   }
 
   function handleUpload() {
+    if (uiMode !== "idle") return;
     els.fileInput.click();
   }
 
   function handleFilePicked(evt) {
     var file = evt.target.files && evt.target.files[0];
     if (!file) return;
+    setMode("transcribing");
     setStatus("busy", "transcribing");
     postAudioBlob(file, false)
       .then(function (text) {
@@ -94,6 +145,7 @@
         setStatus("error", "error");
       })
       .finally(function () {
+        setMode("idle");
         renderTranscript();
         els.fileInput.value = "";
       });
@@ -116,7 +168,6 @@
           }
         };
         recorder.start(250);
-        setStatus("busy", "recording");
       });
   }
 
@@ -147,10 +198,14 @@
   }
 
   function handleRecord() {
-    if (recorder) {
+    if (uiMode === "live" || uiMode === "transcribing") {
+      return;
+    }
+    if (uiMode === "recording" && recorder) {
+      setMode("transcribing");
+      setStatus("busy", "transcribing");
       stopRecording().then(function (blob) {
         if (blob && blob.size > 0) {
-          setStatus("busy", "transcribing");
           postAudioBlob(blob, false)
             .then(function (text) {
               committedText = committedText ? committedText + "\n" + text : text;
@@ -160,21 +215,30 @@
             .catch(function () {
               setStatus("error", "error");
             })
-            .finally(renderTranscript);
+            .finally(function () {
+              setMode("idle");
+              renderTranscript();
+            });
         } else {
+          setMode("idle");
           setStatus("idle", "idle");
         }
       });
-    } else {
-      startRecording().catch(function () {
-        setStatus("error", "mic error");
-      });
+    } else if (uiMode === "idle") {
+      startRecording()
+        .then(function () {
+          setMode("recording");
+          setStatus("busy", "recording");
+        })
+        .catch(function () {
+          setMode("idle");
+          setStatus("error", "mic error");
+        });
     }
   }
 
   function liveTick() {
-    // Skip overlapping in-flight requests.
-    if (liveRequestInFlight || !recorder) {
+    if (liveRequestInFlight || !recorder || uiMode !== "live") {
       return;
     }
     var blob = new Blob(liveChunks, { type: "audio/webm" });
@@ -184,11 +248,15 @@
     liveRequestInFlight = true;
     postAudioBlob(blob, true)
       .then(function (text) {
-        hypothesisText = text;
-        setStatus("live", "live");
+        if (uiMode === "live") {
+          hypothesisText = text;
+          setStatus("live", "live");
+        }
       })
       .catch(function () {
-        setStatus("error", "live error");
+        if (uiMode === "live") {
+          setStatus("error", "live error");
+        }
       })
       .finally(function () {
         liveRequestInFlight = false;
@@ -197,27 +265,39 @@
   }
 
   function handleLiveToggle() {
-    if (liveTimer) {
-      clearInterval(liveTimer);
-      liveTimer = null;
+    if (uiMode === "recording" || uiMode === "transcribing") {
+      return;
+    }
+    if (uiMode === "live") {
+      if (liveTimer) {
+        clearInterval(liveTimer);
+        liveTimer = null;
+      }
       stopRecording().then(function () {
-        els.liveToggle.textContent = "Live: off";
-        setStatus("idle", "idle");
+        if (hypothesisText && hypothesisText.trim()) {
+          committedText = committedText ? committedText + "\n" + hypothesisText.trim() : hypothesisText.trim();
+          hypothesisText = "";
+        }
+        setMode("idle");
+        renderTranscript();
+        setStatus("idle", "done");
       });
-    } else {
+    } else if (uiMode === "idle") {
       startRecording()
         .then(function () {
-          els.liveToggle.textContent = "Live: on";
+          setMode("live");
           setStatus("live", "live");
           liveTimer = setInterval(liveTick, LIVE_INTERVAL_MS);
         })
         .catch(function () {
+          setMode("idle");
           setStatus("error", "mic error");
         });
     }
   }
 
   function handleClear() {
+    if (uiMode !== "idle") return;
     committedText = "";
     hypothesisText = "";
     liveChunks = [];
@@ -227,9 +307,15 @@
 
   function handleCopy() {
     var text = els.transcriptOutput.textContent;
+    if (!text) return;
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(function () {
         setStatus("idle", "copied");
+        els.copyBtn.textContent = "Copied ✓";
+        if (copyResetTimer) clearTimeout(copyResetTimer);
+        copyResetTimer = setTimeout(function () {
+          els.copyBtn.textContent = "Copy";
+        }, 1500);
       });
     }
   }
@@ -290,6 +376,7 @@
 
     populateModels();
     renderTranscript();
+    syncUiState();
   }
 
   if (document.readyState === "loading") {
@@ -301,27 +388,15 @@
 
 // --- Newbie Quick-Tour Bubble ---
 (function initQuickTour() {
-  const STORAGE_KEY = "cohere_transcribe_tour_v3";
+  const STORAGE_KEY = "cohere_transcribe_tour_v4";
   let currentStep = 0;
 
   function findRecordBtn() {
-    return (
-      document.getElementById("recordBtn") ||
-      document.getElementById("record-btn") ||
-      Array.from(document.querySelectorAll("button")).find((b) =>
-        /record\s*mic/i.test(b.textContent || "")
-      )
-    );
+    return document.getElementById("recordBtn");
   }
 
   function findLiveBtn() {
-    return (
-      document.getElementById("liveBtn") ||
-      document.getElementById("live-btn") ||
-      Array.from(document.querySelectorAll("button, label")).find((el) =>
-        /\blive\b/i.test(el.textContent || "")
-      )
-    );
+    return document.getElementById("liveToggle");
   }
 
   function clearHighlight() {
@@ -377,7 +452,7 @@
           <ol>
             <li>Click <strong>Record mic</strong> above</li>
             <li>Click <strong>Allow</strong> if asked for mic access</li>
-            <li>Speak naturally, then click <strong>Stop</strong></li>
+            <li>Speak naturally, then click <strong>■ Stop recording</strong></li>
           </ol>
         `,
         nextLabel: "Next: Live Mode →",
@@ -387,7 +462,7 @@
         title: "Step 2 of 2: Live Transcription",
         body: `
           <p style="margin:0 0 12px 0;">
-            Turn <strong>Live</strong> on before recording to see your words appear continuously as you speak instead of waiting until you press Stop.
+            Click <strong>Live: off</strong> to start continuous dictation—your words appear while you talk. Click <strong>■ Stop live</strong> when finished.
           </p>
         `,
         nextLabel: "Got it",
