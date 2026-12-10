@@ -16,7 +16,7 @@ import subprocess
 def _compute_build_info() -> dict:
     h = hashlib.sha256()
     for rel in ("server.py", "transcriber.py", "static/index.html", "static/styles.css", "static/app.js"):
-        p = os.path.join(BASE_DIR, rel)
+        p = os.path.join(os.path.dirname(os.path.abspath(__file__)), rel)
         if os.path.isfile(p):
             with open(p, "rb") as f:
                 h.update(f.read())
@@ -24,7 +24,7 @@ def _compute_build_info() -> dict:
     try:
         out = subprocess.check_output(
             ["git", "log", "-1", "--pretty=%s"],
-            cwd=BASE_DIR,
+            cwd=os.path.dirname(os.path.abspath(__file__)),
             stderr=subprocess.DEVNULL,
             timeout=2,
         )
