@@ -134,8 +134,8 @@ async def ask_ai(payload: dict) -> JSONResponse:
     if len(prompt) > 2000:
         raise HTTPException(status_code=413, detail="Prompt exceeds 2000 characters")
 
-    # Direct real-time weather lookup for Lakeway, TX (30.364, -97.977)
-    if _re.search(r"(weather|forecast|temperature|temp|rain|raining|humidity|wind)", prompt, _re.I):
+    # Fast real-time weather lookup for Lakeway, TX (30.364, -97.977)
+    if _re.search(r"\b(weather|forecast|temperature|temp|rain|raining|humidity|wind)\b", prompt, _re.I):
         try:
             w_url = (
                 "https://api.open-meteo.com/v1/forecast"
@@ -156,18 +156,14 @@ async def ask_ai(payload: dict) -> JSONResponse:
             lo = (daily.get("temperature_2m_min") or [None])[0]
             rain = (daily.get("precipitation_probability_max") or [None])[0]
             if temp is not None:
-                parts = [
-                    f"Right now in Lakeway, Texas, it is {round(float(temp))} degrees",
-                    f"feeling like {round(float(feels))} degrees",
-                    f"with {round(float(hum))}% humidity and winds around {round(float(wind))} miles per hour",
-                ]
-                msg = ", ".join(parts) + "."
+                msg = (
+                    f"Right now in Lakeway, Texas, it is {round(float(temp))} degrees, "
+                    f"feeling like {round(float(feels))} degrees, "
+                    f"with {round(float(hum))}% humidity and winds around {round(float(wind))} miles per hour."
+                )
                 if hi is not None and lo is not None:
                     msg += f" Today's high is {round(float(hi))} and low is {round(float(lo))}"
-                    if rain is not None:
-                        msg += f", with a {int(rain)}% chance of rain."
-                    else:
-                        msg += "."
+                    msg += f", with a {int(rain)}% chance of rain." if rain is not None else "."
                 return JSONResponse({"configured": True, "source": "open-meteo-lakeway", "reply": msg})
         except Exception as exc:
             return JSONResponse({"configured": True, "source": "weather-error", "reply": f"Weather lookup failed: {exc}"})
@@ -235,8 +231,6 @@ async def ask_ai(payload: dict) -> JSONResponse:
             pass
 
     return JSONResponse({"configured": False, "source": "clipboard", "reply": ""})
-
-
 @app.post("/api/tts")
 async def tts_speak(payload: dict):
     import json as _json
