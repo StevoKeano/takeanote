@@ -253,13 +253,14 @@ async def tts_speak(payload: dict):
             pass
         req = urllib.request.Request(
             bluetts_url.rstrip("/") + "/v1/audio/speech",
-            data=_json.dumps({"input": text, "voice": "af_heart", "response_format": "mp3"}).encode("utf-8"),
+            data=_json.dumps({"input": text, "voice": os.environ.get("BLUETTS_VOICE", "maya"), "response_format": "mp3"}).encode("utf-8"),
             headers={"Content-Type": "application/json"},
             method="POST",
         )
         with urllib.request.urlopen(req, timeout=15) as resp:
             return Response(content=resp.read(), media_type="audio/mpeg")
-    except Exception:
+    except Exception as exc:
+        print("TTS_ERR:", repr(exc), flush=True)
         return Response(status_code=204)
 
 

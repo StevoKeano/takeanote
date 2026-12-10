@@ -726,10 +726,11 @@
       body: JSON.stringify({ text: clean }),
     })
       .then(function (res) {
-        if (!res.ok) throw new Error("BlueTTS offline");
+        if (!res.ok || res.status === 204) throw new Error("BlueTTS offline");
         return res.blob();
       })
       .then(function (blob) {
+        if (!blob || blob.size === 0) throw new Error("Empty TTS audio");
         var url = URL.createObjectURL(blob);
         currentAudio = new Audio(url);
         if (btn) btn.textContent = "⏹ Stop";
@@ -766,13 +767,9 @@
 
   function turnLiveOffIfOn() {
     try {
-      var liveBtn = document.getElementById("liveToggleBtn") || document.getElementById("liveBtn");
-      if (liveBtn && /\bon\b/i.test(liveBtn.textContent || "")) {
+      var liveBtn = document.getElementById("liveToggle") || document.getElementById("liveToggleBtn") || document.getElementById("liveBtn");
+      if (liveBtn && (/\bon\b/i.test(liveBtn.textContent || "") || liveBtn.classList.contains("active") || liveBtn.getAttribute("aria-pressed") === "true")) {
         liveBtn.click();
-        return;
-      }
-      if (typeof handleLiveToggle === "function" && typeof liveActive !== "undefined" && liveActive) {
-        handleLiveToggle();
       }
     } catch (_) {}
   }
