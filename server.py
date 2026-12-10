@@ -216,9 +216,7 @@ async def ask_ai(payload: dict) -> JSONResponse:
             model = os.environ.get("OLLAMA_MODEL", "qwen3.5:27b").strip()
             body = {
                 "model": model,
-                "prompt": f"{system_hint}
-
-Question: {prompt}",
+                "prompt": f"{system_hint}\n\nQuestion: {prompt}",
                 "stream": False,
                 "think": False,
             }
