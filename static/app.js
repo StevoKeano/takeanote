@@ -546,3 +546,98 @@
     boot();
   }
 })();
+
+// --- Auto Update Notification Bubble ---
+(function initUpdateWatcher() {
+  const SEEN_KEY = "cohere_transcribe_seen_version";
+  let loadedVersion = null;
+
+  function showUpdateBubble(info, needsReload) {
+    if (document.getElementById("appUpdateBubble")) return;
+
+    const bubble = document.createElement("div");
+    bubble.id = "appUpdateBubble";
+    bubble.className = "update-bubble";
+    bubble.setAttribute("role", "status");
+    bubble.setAttribute("aria-live", "polite");
+
+    const title = document.createElement("div");
+    title.className = "update-bubble-title";
+    title.textContent = needsReload ? "New Update Available" : "App Updated";
+
+    const note = document.createElement("div");
+    note.className = "update-bubble-note";
+    note.textContent = info.note
+      ? "Latest change: " + info.note
+      : "A newer version of Cohere Transcribe UI is ready.";
+
+    const actions = document.createElement("div");
+    actions.className = "update-bubble-actions";
+
+    const dismissBtn = document.createElement("button");
+    dismissBtn.type = "button";
+    dismissBtn.className = "update-bubble-dismiss";
+    dismissBtn.textContent = "Dismiss";
+    dismissBtn.addEventListener("click", () => {
+      try {
+        localStorage.setItem(SEEN_KEY, info.version);
+      } catch (_) {}
+      bubble.remove();
+    });
+    actions.appendChild(dismissBtn);
+
+    if (needsReload) {
+      const reloadBtn = document.createElement("button");
+      reloadBtn.type = "button";
+      reloadBtn.className = "update-bubble-refresh";
+      reloadBtn.textContent = "Reload now";
+      reloadBtn.addEventListener("click", () => {
+        try {
+          localStorage.setItem(SEEN_KEY, info.version);
+        } catch (_) {}
+        window.location.reload();
+      });
+      actions.appendChild(reloadBtn);
+    } else {
+      try {
+        localStorage.setItem(SEEN_KEY, info.version);
+      } catch (_) {}
+    }
+
+    bubble.appendChild(title);
+    bubble.appendChild(note);
+    bubble.appendChild(actions);
+    document.body.appendChild(bubble);
+  }
+
+  function checkVersion(isPoll) {
+    if (document.hidden) return;
+    fetch("/api/version", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((info) => {
+        if (!info || !info.version) return;
+        if (!loadedVersion) {
+          loadedVersion = info.version;
+          let prev = null;
+          try {
+            prev = localStorage.getItem(SEEN_KEY);
+          } catch (_) {}
+          if (!prev) {
+            try {
+              localStorage.setItem(SEEN_KEY, info.version);
+            } catch (_) {}
+          } else if (prev !== info.version) {
+            showUpdateBubble(info, false);
+          }
+        } else if (isPoll && info.version !== loadedVersion) {
+          showUpdateBubble(info, true);
+        }
+      })
+      .catch(() => {});
+  }
+
+  window.addEventListener("load", () => {
+    checkVersion(false);
+    setInterval(() => checkVersion(true), 45000);
+  });
+})();

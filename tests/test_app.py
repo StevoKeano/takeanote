@@ -231,3 +231,9 @@ def test_mock_transcription_is_deterministic():
 def test_decode_audio_bytes_rejects_garbage():
     with pytest.raises(ValueError):
         transcriber.decode_audio_bytes(b"not audio at all")
+
+def test_version_endpoint():
+    res = client.get("/api/version")
+    assert res.status_code == 200
+    body = res.json()
+    assert isinstance(body.get("version"), str) and len(body["version"]) == 12

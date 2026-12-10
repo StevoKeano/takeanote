@@ -227,3 +227,65 @@ button:hover { border-color: var(--accent); }
   0%, 100% { box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.35), 0 4px 14px rgba(220, 38, 38, 0.45); }
   50% { box-shadow: 0 0 0 6px rgba(239, 68, 68, 0.15), 0 4px 18px rgba(220, 38, 38, 0.6); }
 }
+
+/* --- Auto Update Notification Bubble --- */
+.update-bubble {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  z-index: 1003;
+  width: min(340px, calc(100vw - 32px));
+  background: #0f172a;
+  color: #f8fafc;
+  border: 2px solid #10b981;
+  border-radius: 14px;
+  padding: 14px 16px;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
+  font-size: 14px;
+  line-height: 1.45;
+  animation: tourFadeIn 0.2s ease-out;
+}
+
+.update-bubble-title {
+  font-weight: 700;
+  font-size: 15px;
+  color: #6ee7b7;
+  margin-bottom: 4px;
+}
+
+.update-bubble-note {
+  color: #cbd5e1;
+  font-size: 13px;
+  margin-bottom: 12px;
+}
+
+.update-bubble-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.update-bubble-refresh {
+  background: #10b981;
+  color: #052e16;
+  border: none;
+  border-radius: 8px;
+  padding: 6px 14px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.update-bubble-refresh:hover {
+  background: #34d399;
+}
+
+.update-bubble-dismiss {
+  background: transparent;
+  color: #94a3b8;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 13px;
+  cursor: pointer;
+}

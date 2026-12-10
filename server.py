@@ -9,6 +9,32 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 import transcriber
+import hashlib
+import subprocess
+
+
+def _compute_build_info() -> dict:
+    h = hashlib.sha256()
+    for rel in ("server.py", "transcriber.py", "static/index.html", "static/styles.css", "static/app.js"):
+        p = os.path.join(BASE_DIR, rel)
+        if os.path.isfile(p):
+            with open(p, "rb") as f:
+                h.update(f.read())
+    note = ""
+    try:
+        out = subprocess.check_output(
+            ["git", "log", "-1", "--pretty=%s"],
+            cwd=BASE_DIR,
+            stderr=subprocess.DEVNULL,
+            timeout=2,
+        )
+        note = out.decode("utf-8", errors="replace").strip()
+    except Exception:
+        pass
+    return {"version": h.hexdigest()[:12], "note": note}
+
+
+BUILD_INFO = _compute_build_info()
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, "static")
@@ -21,6 +47,11 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 @app.get("/")
 def index() -> FileResponse:
     return FileResponse(os.path.join(STATIC_DIR, "index.html"))
+
+
+@app.get("/api/version")
+def get_version() -> JSONResponse:
+    return JSONResponse(BUILD_INFO)
 
 
 @app.get("/api/models")
