@@ -657,11 +657,12 @@
 
 // --- ASK AI: Immediate "ASK AI NOW" + 2.5s Pause "ASK AI" + Button (/test) ---
 (function () {
-  var PAUSE_MS = 2500;
+  var PAUSE_MS = 3000;
   var NOW_RE = /\bask\s*,?\s*(?:a\.?\s*i\.?|gemini)\s+now\b[,:.!?\s]*/i;
   var WAKE_RE = /\bask\s*,?\s*(?:a\.?\s*i\.?|gemini)\b[,:.!?\s]*/i;
   var pauseTimer = null;
   var lastSentPrompt = "";
+  var lastObservedRaw = "";
   var currentAudio = null;
   var ttsUnavailable = false;
 
@@ -768,7 +769,7 @@
   function turnLiveOffIfOn() {
     try {
       var liveBtn = document.getElementById("liveToggle") || document.getElementById("liveToggleBtn") || document.getElementById("liveBtn");
-      if (liveBtn && (/\bon\b/i.test(liveBtn.textContent || "") || liveBtn.classList.contains("active") || liveBtn.getAttribute("aria-pressed") === "true")) {
+      if (liveBtn && (liveBtn.classList.contains("btn-recording-active") || /stop\s*live|\bon\b/i.test(liveBtn.textContent || "") || liveBtn.classList.contains("active") || liveBtn.getAttribute("aria-pressed") === "true")) {
         liveBtn.click();
       }
     } catch (_) {}
@@ -865,9 +866,17 @@
     if (!out) return;
     var raw = (out.textContent || "").trim();
     if (!raw) {
+      lastObservedRaw = "";
+      lastSentPrompt = "";
       clearPauseTimer();
       return;
     }
+
+    // Ignore DOM rewrites from renderTranscript() when the text has not changed
+    if (raw === lastObservedRaw && pauseTimer !== null) {
+      return;
+    }
+    lastObservedRaw = raw;
 
     // Immediate button-equivalent dispatch when "ASK AI NOW" appears
     if (hasNowPhrase(raw)) {
@@ -878,7 +887,7 @@
       return;
     }
 
-    // Standard "ASK AI" waits for 2.5s pause
+    // Standard "ASK AI" waits for 3.0s pause
     if (!hasWakePhrase(raw)) {
       clearPauseTimer();
       return;
