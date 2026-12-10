@@ -1,3 +1,5 @@
+let askInFlight = false;
+  let lastAskedSignature = "";
 /* Cohere Transcribe UI frontend.
  *
  * Wires every interactive control and initializes on DOMContentLoaded:
@@ -713,13 +715,18 @@
         if (data && data.configured && data.reply) {
           replyOut.textContent = data.reply;
         } else {
+          copyClipboard(prompt);
           replyOut.textContent =
             "Prompt copied to clipboard.\nClick 'Open Gemini & Paste ↗' above and press Ctrl+V (or Paste) in Gemini.";
         }
       })
       .catch(function () {
+        copyClipboard(prompt);
         replyOut.textContent =
           "Prompt copied to clipboard.\nClick 'Open Gemini & Paste ↗' above and press Ctrl+V (or Paste) in Gemini.";
+      })
+      .finally(function () {
+        askInFlight = false;
       });
   }
 
@@ -838,12 +845,30 @@
     }
   }
 
+  var askInFlight = false;
+
+  function turnLiveOffIfOn() {
+    try {
+      var liveBtn = document.getElementById("liveToggleBtn") || document.getElementById("liveBtn");
+      if (liveBtn && /\bon\b/i.test(liveBtn.textContent || "")) {
+        liveBtn.click();
+        return;
+      }
+      if (typeof handleLiveToggle === "function" && typeof liveActive !== "undefined" && liveActive) {
+        handleLiveToggle();
+      }
+    } catch (_) {}
+  }
+
   function sendToGemini(prompt) {
     if (!prompt || prompt.length < 2) return;
+    if (askInFlight) return;
+    if (prompt === lastSentPrompt) return;
+    askInFlight = true;
     clearPauseTimer();
     lastSentPrompt = prompt;
     stopSpeech();
-    copyClipboard(prompt);
+    turnLiveOffIfOn();
 
     var panel = document.getElementById("askAiPanel");
     if (!panel) {
