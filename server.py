@@ -121,10 +121,12 @@ async def transcribe(
 
 @app.post("/api/ask")
 async def ask_ai(payload: dict) -> JSONResponse:
+    import datetime as _dt
     import json as _json
+    import re as _re
     import socket
+    import urllib.parse as _parse
     import urllib.request
-    from urllib.parse import urlparse
 
     prompt = str((payload or {}).get("prompt", "")).strip()
     if not prompt:
@@ -132,16 +134,91 @@ async def ask_ai(payload: dict) -> JSONResponse:
     if len(prompt) > 2000:
         raise HTTPException(status_code=413, detail="Prompt exceeds 2000 characters")
 
+    # Direct real-time weather lookup for Lakeway, TX (30.364, -97.977)
+    if _re.search(r"(weather|forecast|temperature|temp|rain|raining|humidity|wind)", prompt, _re.I):
+        try:
+            w_url = (
+                "https://api.open-meteo.com/v1/forecast"
+                "?latitude=30.364&longitude=-97.977"
+                "&current=temperature_2m,relative_humidity_2m,apparent_temperature,wind_speed_10m,weather_code"
+                "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max"
+                "&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=America%2FChicago"
+            )
+            with urllib.request.urlopen(w_url, timeout=6) as resp:
+                w_data = _json.loads(resp.read().decode("utf-8", errors="replace"))
+            cur = w_data.get("current") or {}
+            daily = w_data.get("daily") or {}
+            temp = cur.get("temperature_2m")
+            feels = cur.get("apparent_temperature")
+            wind = cur.get("wind_speed_10m")
+            hum = cur.get("relative_humidity_2m")
+            hi = (daily.get("temperature_2m_max") or [None])[0]
+            lo = (daily.get("temperature_2m_min") or [None])[0]
+            rain = (daily.get("precipitation_probability_max") or [None])[0]
+            if temp is not None:
+                parts = [
+                    f"Right now in Lakeway, Texas, it is {round(float(temp))} degrees",
+                    f"feeling like {round(float(feels))} degrees",
+                    f"with {round(float(hum))}% humidity and winds around {round(float(wind))} miles per hour",
+                ]
+                msg = ", ".join(parts) + "."
+                if hi is not None and lo is not None:
+                    msg += f" Today's high is {round(float(hi))} and low is {round(float(lo))}"
+                    if rain is not None:
+                        msg += f", with a {int(rain)}% chance of rain."
+                    else:
+                        msg += "."
+                return JSONResponse({"configured": True, "source": "open-meteo-lakeway", "reply": msg})
+        except Exception as exc:
+            return JSONResponse({"configured": True, "source": "weather-error", "reply": f"Weather lookup failed: {exc}"})
+
+    now_str = _dt.datetime.now().strftime("%A, %B %d, %Y")
+    system_hint = (
+        f"Today is {now_str}. User location: Lakeway, Texas. "
+        "Answer concisely in 2 to 4 clear, natural spoken sentences. "
+        "Do not use markdown formatting, asterisks, bullet symbols, or URLs."
+    )
+
+    gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if gemini_key:
+        gemini_model = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash").strip()
+        url = (
+            f"https://generativelanguage.googleapis.com/v1beta/models/{gemini_model}:generateContent"
+            f"?key={_parse.quote(gemini_key)}"
+        )
+        body = {
+            "systemInstruction": {"parts": [{"text": system_hint}]},
+            "contents": [{"parts": [{"text": prompt}]}],
+            "tools": [{"google_search": {}}],
+        }
+        req = urllib.request.Request(
+            url,
+            data=_json.dumps(body).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=22) as resp:
+                data = _json.loads(resp.read().decode("utf-8", errors="replace"))
+                parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+                reply = "".join(p.get("text", "") for p in parts).strip()
+                if reply:
+                    return JSONResponse({"configured": True, "source": gemini_model + "+search", "reply": reply})
+        except Exception:
+            pass
+
     ollama_url = os.environ.get("OLLAMA_URL", "http://192.168.137.1:11434").strip()
     if ollama_url:
-        parsed = urlparse(ollama_url)
+        parsed = _parse.urlparse(ollama_url)
         try:
             with socket.create_connection((parsed.hostname, parsed.port or 11434), timeout=1.5):
                 pass
             model = os.environ.get("OLLAMA_MODEL", "qwen3.5:27b").strip()
             body = {
                 "model": model,
-                "prompt": prompt,
+                "prompt": f"{system_hint}
+
+Question: {prompt}",
                 "stream": False,
                 "think": False,
             }
