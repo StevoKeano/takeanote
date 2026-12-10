@@ -752,12 +752,9 @@
 
   function cleanPrompt(rawText) {
     if (!rawText) return "";
-    var text = rawText;
-    if (NOW_RE.test(text)) {
-      text = text.replace(NOW_RE, " ");
-    } else if (WAKE_RE.test(text)) {
-      text = text.replace(WAKE_RE, " ");
-    }
+    var text = rawText
+      .replace(/\b(?:s\.?\s*a\.?\s*i\.?|ask\s*,?\s*(?:a\.?\s*i\.?|gemini))\s+now\b[.!?\s]*/gi, " ")
+      .replace(/\bask\s*,?\s*(?:a\.?\s*i\.?|gemini)\b[,:.!?\s]*/gi, " ");
     return text.replace(/\s+/g, " ").trim();
   }
 
