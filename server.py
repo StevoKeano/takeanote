@@ -49,6 +49,11 @@ def index() -> FileResponse:
     return FileResponse(os.path.join(STATIC_DIR, "index.html"))
 
 
+@app.get("/test")
+def test_index() -> FileResponse:
+    return FileResponse(os.path.join(STATIC_DIR, "test.html"))
+
+
 @app.get("/api/version")
 def get_version() -> JSONResponse:
     return JSONResponse(BUILD_INFO)
@@ -112,6 +117,49 @@ async def transcribe(
     except KeyError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     return JSONResponse(result)
+
+
+@app.post("/api/ask")
+async def ask_ai(payload: dict) -> JSONResponse:
+    import json as _json
+    import socket
+    import urllib.request
+    from urllib.parse import urlparse
+
+    prompt = str((payload or {}).get("prompt", "")).strip()
+    if not prompt:
+        raise HTTPException(status_code=400, detail="Empty prompt")
+    if len(prompt) > 2000:
+        raise HTTPException(status_code=413, detail="Prompt exceeds 2000 characters")
+
+    ollama_url = os.environ.get("OLLAMA_URL", "http://192.168.137.1:11434").strip()
+    if ollama_url:
+        parsed = urlparse(ollama_url)
+        try:
+            with socket.create_connection((parsed.hostname, parsed.port or 11434), timeout=1.5):
+                pass
+            model = os.environ.get("OLLAMA_MODEL", "qwen3.5:27b").strip()
+            body = {
+                "model": model,
+                "prompt": prompt,
+                "stream": False,
+                "think": False,
+            }
+            req = urllib.request.Request(
+                ollama_url.rstrip("/") + "/api/generate",
+                data=_json.dumps(body).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=25) as resp:
+                data = _json.loads(resp.read().decode("utf-8", errors="replace"))
+                reply = (data.get("response") or "").strip()
+                if reply:
+                    return JSONResponse({"configured": True, "source": model, "reply": reply})
+        except Exception:
+            pass
+
+    return JSONResponse({"configured": False, "source": "clipboard", "reply": ""})
 
 
 if __name__ == "__main__":
