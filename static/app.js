@@ -364,13 +364,36 @@
   }
 
   function handleModelChange() {
+    var modelId = selectedModelId();
+    var pw = window.prompt("Enter password to switch model:");
+    if (!pw) {
+      populateModels();
+      return;
+    }
+    var b64;
+    try {
+      b64 = btoa(pw);
+    } catch (_) {
+      setStatus("error", "invalid password chars");
+      populateModels();
+      return;
+    }
     fetch("/api/models/select", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ model_id: selectedModelId() })
-    }).catch(function () {
-      /* best effort */
-    });
+      headers: {
+        "Content-Type": "application/json",
+        "X-Model-Password-B64": b64,
+      },
+      body: JSON.stringify({ model_id: modelId, password_b64: b64 }),
+    })
+      .then(function (res) {
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        return res.json();
+      })
+      .catch(function () {
+        setStatus("error", "model auth failed");
+        populateModels();
+      });
   }
 
   function init() {
