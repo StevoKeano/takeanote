@@ -207,6 +207,7 @@
       setMode("transcribing");
       setStatus("busy", "transcribing");
       stopRecording().then(function (blob) {
+        if (!blob) { speakBrowserFallback(text); return; }
         if (blob && blob.size > 0) {
           postAudioBlob(blob, false)
             .then(function (text) {
@@ -840,7 +841,7 @@
       body: JSON.stringify({ prompt: prompt }),
     })
       .then(function (res) {
-        if (res.status === 503) { ttsUnavailable = true; throw new Error("HTTP 503"); }
+        if (res.status === 204 || res.status === 503) { ttsUnavailable = true; return null; }
         if (!res.ok) throw new Error("HTTP " + res.status);
         return res.json();
       })

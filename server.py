@@ -245,7 +245,7 @@ async def tts_speak(payload: dict):
 
     bluetts_url = os.environ.get("BLUETTS_URL", "http://192.168.137.1:8000").strip()
     if not bluetts_url:
-        raise HTTPException(status_code=503, detail="TTS unavailable")
+        return Response(status_code=204)
 
     parsed = urlparse(bluetts_url)
     try:
@@ -260,7 +260,7 @@ async def tts_speak(payload: dict):
         with urllib.request.urlopen(req, timeout=15) as resp:
             return Response(content=resp.read(), media_type="audio/mpeg")
     except Exception:
-        raise HTTPException(status_code=503, detail="BlueTTS offline")
+        return Response(status_code=204)
 
 
 if __name__ == "__main__":
