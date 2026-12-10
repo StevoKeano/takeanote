@@ -1,10 +1,11 @@
 """FastAPI server for the Cohere Transcribe UI."""
 
 from __future__ import annotations
+import base64
 
 import os
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import Request, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -72,10 +73,27 @@ def list_models() -> JSONResponse:
 
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 
+MODEL_SWITCH_PASS_B64 = "cGlja2xl"  # base64("pickle")
+
+def _valid_model_password(payload: dict, header_b64: str | None) -> bool:
+    raw_b64 = (header_b64 or (payload or {}).get("password_b64") or "").strip()
+    if not raw_b64 and (payload or {}).get("password") is not None:
+        raw_b64 = base64.b64encode(str(payload["password"]).encode("utf-8")).decode("ascii")
+    if not raw_b64:
+        return False
+    try:
+        decoded = base64.b64decode(raw_b64.encode("ascii"), validate=True).decode("utf-8")
+    except Exception:
+        return False
+    return decoded == "pickle" and raw_b64 == MODEL_SWITCH_PASS_B64
+
 @app.post("/api/models/select")
-async def select_model(payload: dict) -> JSONResponse:
+async def select_model(payload: dict, request: Request) -> JSONResponse:
     if os.environ.get("ALLOW_MODEL_SWITCH", "").strip() != "1":
         raise HTTPException(status_code=403, detail="Model switching disabled")
+    hdr_b64 = request.headers.get("x-model-password-b64")
+    if not _valid_model_password(payload or {}, hdr_b64):
+        raise HTTPException(status_code=401, detail="Invalid model password")
     model_id = (payload or {}).get("model_id", "")
     try:
         selected = transcriber.select_model(model_id)
