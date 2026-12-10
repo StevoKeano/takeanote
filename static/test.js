@@ -662,6 +662,7 @@
   var pauseTimer = null;
   var lastSentPrompt = "";
   var currentAudio = null;
+  var ttsUnavailable = false;
 
   function hasNowPhrase(rawText) {
     return Boolean(rawText && NOW_RE.test(rawText));
@@ -717,6 +718,7 @@
     var clean = text.replace(/[*#_`]/g, "").trim();
     if (!clean) return;
 
+    if (ttsUnavailable) { speakBrowserFallback(text); return; }
     fetch("/api/tts", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -838,6 +840,7 @@
       body: JSON.stringify({ prompt: prompt }),
     })
       .then(function (res) {
+        if (res.status === 503) { ttsUnavailable = true; throw new Error("HTTP 503"); }
         if (!res.ok) throw new Error("HTTP " + res.status);
         return res.json();
       })
