@@ -1,4 +1,3 @@
-let askInFlight = false;
   let lastAskedSignature = "";
 /* Cohere Transcribe UI frontend.
  *
@@ -654,91 +653,6 @@ let askInFlight = false;
 })();
 
 // --- Non-Blocking ASK AI Panel (Test Page Only) ---
-(function () {
-  var WAKE_START_RE = /^\s*ask\s*,?\s*a\.?\s*i\.?\b[,:.!?\s]*/i;
-
-  function copyClipboard(text) {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      return navigator.clipboard.writeText(text).catch(function () {});
-    }
-    return Promise.resolve();
-  }
-
-  function renderAskPanel(prompt) {
-    copyClipboard(prompt);
-
-    var panel = document.getElementById("askAiPanel");
-    if (!panel) {
-      panel = document.createElement("section");
-      panel.id = "askAiPanel";
-      panel.className = "transcript-panel";
-      panel.style.marginTop = "16px";
-      panel.style.borderColor = "#3b82f6";
-      var main = document.querySelector("main.app");
-      if (main) main.appendChild(panel);
-    }
-
-    panel.innerHTML =
-      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">' +
-      '  <h2 style="margin:0;color:#93c5fd;">✨ Ask AI</h2>' +
-      '  <div style="display:flex;gap:8px;">' +
-      '    <button type="button" id="askOpenGeminiBtn">Open Gemini &amp; Paste ↗</button>' +
-      '    <button type="button" id="askDismissBtn">Close</button>' +
-      '  </div>' +
-      '</div>' +
-      '<div id="askPromptLabel" style="font-size:13px;color:#94a3b8;margin-bottom:8px;"></div>' +
-      '<pre id="askReplyOutput" class="transcript" style="min-height:64px;"></pre>';
-
-    document.getElementById("askPromptLabel").textContent = "Prompt (copied): " + prompt;
-    var replyOut = document.getElementById("askReplyOutput");
-    replyOut.textContent = "Thinking...";
-
-    document.getElementById("askDismissBtn").addEventListener("click", function () {
-      panel.remove();
-    });
-
-    document.getElementById("askOpenGeminiBtn").addEventListener("click", function () {
-      copyClipboard(prompt);
-      window.open("https://gemini.google.com/app", "_blank", "noopener");
-    });
-
-    fetch("/api/ask", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt: prompt }),
-    })
-      .then(function (res) {
-        if (!res.ok) throw new Error("HTTP " + res.status);
-        return res.json();
-      })
-      .then(function (data) {
-        if (data && data.configured && data.reply) {
-          replyOut.textContent = data.reply;
-        } else {
-          copyClipboard(prompt);
-          replyOut.textContent =
-            "Prompt copied to clipboard.\nClick 'Open Gemini & Paste ↗' above and press Ctrl+V (or Paste) in Gemini.";
-        }
-      })
-      .catch(function () {
-        copyClipboard(prompt);
-        replyOut.textContent =
-          "Prompt copied to clipboard.\nClick 'Open Gemini & Paste ↗' above and press Ctrl+V (or Paste) in Gemini.";
-      })
-      .finally(function () {
-        askInFlight = false;
-      });
-  }
-
-  window.__runAskAi = renderAskPanel;
-  window.__checkAskAiTrigger = function (utterance) {
-    if (!utterance || !WAKE_START_RE.test(utterance)) return;
-    var cleaned = utterance.replace(WAKE_START_RE, "").trim();
-    if (cleaned.length >= 3) {
-      renderAskPanel(cleaned);
-    }
-  };
-})();
 
 // --- ASK AI: Immediate "ASK AI NOW" + 2.5s Pause "ASK AI" + Button (/test) ---
 (function () {
