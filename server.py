@@ -237,6 +237,38 @@ async def ask_ai(payload: dict) -> JSONResponse:
     return JSONResponse({"configured": False, "source": "clipboard", "reply": ""})
 
 
+@app.post("/api/tts")
+async def tts_speak(payload: dict):
+    import json as _json
+    import socket
+    import urllib.request
+    from urllib.parse import urlparse
+    from fastapi.responses import Response
+
+    text = str((payload or {}).get("text", "")).strip()
+    if not text or len(text) > 1500:
+        raise HTTPException(status_code=400, detail="Invalid TTS text")
+
+    bluetts_url = os.environ.get("BLUETTS_URL", "http://192.168.137.1:8000").strip()
+    if not bluetts_url:
+        raise HTTPException(status_code=503, detail="TTS unavailable")
+
+    parsed = urlparse(bluetts_url)
+    try:
+        with socket.create_connection((parsed.hostname, parsed.port or 8000), timeout=1.0):
+            pass
+        req = urllib.request.Request(
+            bluetts_url.rstrip("/") + "/v1/audio/speech",
+            data=_json.dumps({"input": text, "voice": "af_heart", "response_format": "mp3"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            return Response(content=resp.read(), media_type="audio/mpeg")
+    except Exception:
+        raise HTTPException(status_code=503, detail="BlueTTS offline")
+
+
 if __name__ == "__main__":
     import uvicorn
 
