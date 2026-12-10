@@ -229,6 +229,7 @@
         }
       });
     } else if (uiMode === "idle") {
+      if (window.__resetAskAiCycle) window.__resetAskAiCycle(false);
       startRecording()
         .then(function () {
           setMode("recording");
@@ -241,6 +242,8 @@
     }
   }
 
+  var liveSessionId = 0;
+
   function liveTick() {
     if (liveRequestInFlight || !recorder || uiMode !== "live") {
       return;
@@ -249,22 +252,25 @@
     if (!blob.size) {
       return;
     }
+    var sid = liveSessionId;
     liveRequestInFlight = true;
     postAudioBlob(blob, true)
       .then(function (text) {
-        if (uiMode === "live") {
+        if (uiMode === "live" && sid === liveSessionId) {
           hypothesisText = text;
           setStatus("live", "live");
+          renderTranscript();
         }
       })
       .catch(function () {
-        if (uiMode === "live") {
+        if (uiMode === "live" && sid === liveSessionId) {
           setStatus("error", "live error");
         }
       })
       .finally(function () {
-        liveRequestInFlight = false;
-        renderTranscript();
+        if (sid === liveSessionId) {
+          liveRequestInFlight = false;
+        }
       });
   }
 
@@ -273,6 +279,8 @@
       return;
     }
     if (uiMode === "live") {
+      liveSessionId++;
+      liveRequestInFlight = false;
       if (liveTimer) {
         clearInterval(liveTimer);
         liveTimer = null;
@@ -289,6 +297,11 @@
         setStatus("idle", "done");
       });
     } else if (uiMode === "idle") {
+      liveSessionId++;
+      liveRequestInFlight = false;
+      hypothesisText = "";
+      if (window.__resetAskAiCycle) window.__resetAskAiCycle(false);
+      setStatus("busy", "starting mic...");
       startRecording()
         .then(function () {
           setMode("live");
@@ -307,6 +320,7 @@
     committedText = "";
     hypothesisText = "";
     liveChunks = [];
+    if (window.__resetAskAiCycle) window.__resetAskAiCycle(true);
     renderTranscript();
     setStatus("idle", "idle");
   }
@@ -662,6 +676,7 @@
   var WAKE_RE = /\bask\s*,?\s*(?:a\.?\s*i\.?|gemini)\b[,:.!?\s]*/i;
   var pauseTimer = null;
   var lastSentPrompt = "";
+  var lastSentRaw = "";
   var lastObservedRaw = "";
   var currentAudio = null;
   var ttsUnavailable = false;
@@ -782,6 +797,8 @@
     askInFlight = true;
     clearPauseTimer();
     lastSentPrompt = prompt;
+    var outEl = document.getElementById("transcriptOutput");
+    if (outEl) lastSentRaw = (outEl.textContent || "").replace(/\s+/g, " ").trim();
     stopSpeech();
     turnLiveOffIfOn();
 
@@ -858,16 +875,38 @@
       .catch(function () {
         replyOut.textContent =
           "Prompt copied to clipboard.\nClick 'Open Gemini & Paste ↗' above and press Ctrl+V (or Paste) in Gemini.";
+      })
+      .finally(function () {
+        askInFlight = false;
       });
+  }
+
+  function getActiveTranscript(fullRaw) {
+    var norm = (fullRaw || "").replace(/\s+/g, " ").trim();
+    if (!norm) return "";
+    if (lastSentRaw) {
+      if (norm === lastSentRaw) return "";
+      if (norm.indexOf(lastSentRaw) === 0) {
+        return norm.slice(lastSentRaw.length).trim();
+      }
+    }
+    return norm;
   }
 
   function evaluateTranscript() {
     var out = document.getElementById("transcriptOutput");
     if (!out) return;
-    var raw = (out.textContent || "").trim();
-    if (!raw) {
+    var fullRaw = (out.textContent || "").trim();
+    if (!fullRaw) {
       lastObservedRaw = "";
       lastSentPrompt = "";
+      lastSentRaw = "";
+      clearPauseTimer();
+      return;
+    }
+
+    var raw = getActiveTranscript(fullRaw);
+    if (!raw) {
       clearPauseTimer();
       return;
     }
@@ -900,7 +939,7 @@
     setCountdownHint(PAUSE_MS / 1000);
     pauseTimer = setTimeout(function () {
       pauseTimer = null;
-      var latestRaw = (out.textContent || "").trim();
+      var latestRaw = getActiveTranscript((out.textContent || "").trim());
       if (hasNowPhrase(latestRaw)) {
         var nowP = cleanPrompt(latestRaw);
         if (nowP.length >= 2 && nowP !== lastSentPrompt) sendToGemini(nowP);
@@ -915,11 +954,19 @@
     }, PAUSE_MS);
   }
 
+  window.__resetAskAiCycle = function (clearHistory) {
+    askInFlight = false;
+    lastSentPrompt = "";
+    lastObservedRaw = "";
+    if (clearHistory) lastSentRaw = "";
+    clearPauseTimer();
+  };
+
   window.__scheduleAskAiPause = evaluateTranscript;
   window.__askAiNow = function () {
     var out = document.getElementById("transcriptOutput");
     if (!out) return;
-    var raw = (out.textContent || "").trim();
+    var raw = getActiveTranscript((out.textContent || "").trim());
     var prompt = (hasNowPhrase(raw) || hasWakePhrase(raw)) ? cleanPrompt(raw) : raw;
     if (prompt) {
       sendToGemini(prompt);
